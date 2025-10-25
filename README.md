@@ -1,6 +1,6 @@
 # Elder Futhark Runes Learning App
 
-An interactive web application for learning the Elder Futhark runic alphabet, featuring AI-powered chat assistance through OpenAI integration.
+An interactive web application for learning the Elder Futhark runic alphabet, featuring AI-powered chat assistance and advanced handwriting recognition through Google Gemini AI.
 
 <img width="1436" alt="Screenshot 2025-03-29 at 16 12 50" src="https://github.com/user-attachments/assets/2dd65a02-3c58-40a7-9339-c6c79bd88b57" />
 
@@ -15,15 +15,23 @@ Try the app live at: https://elder-futhark-runes.vercel.app/
 
 ## Features
 
-- **AI-Powered Chat Interface**: Ask questions about runes and get informative responses powered by OpenAI
+- **AI-Powered Chat Interface**: Ask questions about runes and get informative responses powered by Google Gemini 2.0 Flash
 - **Interactive Learning Cards**: Flip cards showing all 24 Elder Futhark runes with their meanings and Latin equivalents
-- **Drawing Test**: Practice drawing runes and get AI-powered feedback on your attempts
+- **Advanced Drawing Recognition**: Practice drawing runes with high-resolution canvas (600x600px) and get AI-powered feedback
+  - Intelligent image preprocessing (binarization & contrast enhancement) for improved recognition accuracy
+  - Lenient, encouraging AI evaluation system
+  - Real-time feedback with specific improvement suggestions
 
 ## Technologies Used
 
 - **Frontend**: HTML5, CSS3, Vanilla JavaScript
+  - Canvas API with advanced image preprocessing
+  - High-resolution drawing capture (600x600px)
 - **Backend**: Node.js, Express
-- **AI Integration**: OpenAI API (GPT-3.5 Turbo for chat, GPT-4o for drawing evaluation)
+- **AI Integration**: Google Gemini 2.0 Flash (for chat and vision-based drawing evaluation)
+  - 100x more cost-effective than GPT-4o
+  - Superior handwriting recognition capabilities
+- **Image Processing**: Client-side binarization and contrast enhancement
 - **Animations**: CSS transitions for card flips and UI elements
 - **Hosting**: Vercel for seamless deployment
 
@@ -40,11 +48,13 @@ Try the app live at: https://elder-futhark-runes.vercel.app/
    npm install
    ```
 
-3. Create a `.env` file in the root directory with your OpenAI API key:
+3. Create a `.env` file in the root directory with your Google Gemini API key:
    ```
-   OPENAI_API_KEY=your_openai_api_key_here
+   GEMINI_API_KEY=your_gemini_api_key_here
    PORT=3000
    ```
+
+   Get your free Gemini API key at: https://makersuite.google.com/app/apikey
 
 4. Start the server:
    ```
@@ -61,7 +71,9 @@ This application is deployed on Vercel. To deploy your own version:
 2. Install Vercel CLI: `npm install -g vercel`
 3. Run `vercel` from the project directory
 4. Follow the prompts to set up your project
-5. Add your OpenAI API key as an environment variable
+5. Add your Gemini API key as an environment variable in Vercel dashboard:
+   - Environment variable name: `GEMINI_API_KEY`
+   - Value: Your API key from https://makersuite.google.com/app/apikey
 
 ## How to Use
 
@@ -105,6 +117,15 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## Acknowledgments
 
 - Information about Elder Futhark runes sourced from historical texts and academic resources
-- OpenAI for providing the API that powers the chat functionality and drawing evaluation
+- Google Gemini AI for providing the advanced vision and language models that power the chat functionality and drawing evaluation
 - Vercel for hosting the application
 - All contributors and testers who helped improve this application
+
+## Recent Improvements (2025)
+
+- ✨ Upgraded to Google Gemini 2.0 Flash for 100x cost savings and better handwriting recognition
+- 🎨 Increased canvas resolution from 300x300 to 600x600 pixels for better drawing capture
+- 🔍 Added intelligent image preprocessing (binarization & contrast enhancement)
+- 💪 Increased stroke width for clearer drawing recognition
+- 🎯 Enhanced AI prompts for more encouraging and accurate feedback
+- ⚡ Improved error handling and input validation
