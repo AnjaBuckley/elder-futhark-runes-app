@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', function() {
         canvas.addEventListener('mousemove', draw);
         canvas.addEventListener('mouseup', stopDrawing);
         canvas.addEventListener('mouseout', stopDrawing);
-        
+
         // Touch support
         canvas.addEventListener('touchstart', handleTouch);
         canvas.addEventListener('touchmove', handleTouch);
@@ -186,8 +186,10 @@ document.addEventListener('DOMContentLoaded', function() {
         submitDrawingBtn.addEventListener('click', evaluateDrawing);
         nextRuneBtn.addEventListener('click', nextRune);
 
-        // Initialize canvas
-        ctx.lineWidth = 5;
+        // Initialize canvas with white background and better drawing settings
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.lineWidth = 8;  // Increased from 5 to 8 for better recognition
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#000';
@@ -256,23 +258,60 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function clearCanvas() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // Reset to white background for better preprocessing
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#000';
+    }
+
+    // Image preprocessing to improve recognition accuracy
+    function preprocessCanvas() {
+        // Create temporary canvas for processing
+        const tempCanvas = document.createElement('canvas');
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+
+        // Copy original drawing
+        tempCtx.drawImage(canvas, 0, 0);
+
+        // Get image data for processing
+        const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+        const data = imageData.data;
+
+        // Apply binarization and contrast enhancement
+        // This converts the image to pure black and white, removing gray artifacts
+        for (let i = 0; i < data.length; i += 4) {
+            const avg = (data[i] + data[i+1] + data[i+2]) / 3;
+            const value = avg < 200 ? 0 : 255;  // Threshold at 200 to keep drawing strokes
+            data[i] = data[i+1] = data[i+2] = value;  // Set RGB to same value
+        }
+
+        tempCtx.putImageData(imageData, 0, 0);
+
+        // Return the preprocessed image as base64
+        return tempCanvas.toDataURL('image/png');
     }
 
     function evaluateDrawing() {
+        // Disable submit button during evaluation
+        submitDrawingBtn.disabled = true;
+        submitDrawingBtn.textContent = 'Evaluating...';
+
         // Show loading state
         drawingFeedback.className = 'feedback-container';
         drawingFeedback.textContent = 'Evaluating your drawing...';
-        
-        // Get canvas image data
-        const imageData = canvas.toDataURL('image/png');
-        
+
+        // Get preprocessed canvas image data (with binarization and contrast enhancement)
+        const imageData = preprocessCanvas();
+
         // Send to backend
         fetch('/api/evaluate-drawing', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ 
+            body: JSON.stringify({
                 imageData,
                 runeName: currentTestRune.name
             }),
@@ -284,7 +323,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else {
                 drawingFeedback.className = 'feedback-container error';
             }
-            
+
             drawingFeedback.textContent = data.message;
             nextRuneBtn.classList.remove('hidden');
         })
@@ -292,6 +331,11 @@ document.addEventListener('DOMContentLoaded', function() {
             console.error('Error:', error);
             drawingFeedback.className = 'feedback-container error';
             drawingFeedback.textContent = 'Error evaluating drawing. Please try again.';
+        })
+        .finally(() => {
+            // Re-enable submit button
+            submitDrawingBtn.disabled = false;
+            submitDrawingBtn.textContent = 'Submit';
         });
     }
 

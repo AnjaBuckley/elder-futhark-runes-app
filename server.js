@@ -1,19 +1,24 @@
 const express = require('express');
 const cors = require('cors');
-const OpenAI = require('openai');
+const { GoogleGenerativeAI } = require('@google/generative-ai');
 const fs = require('fs');
 const path = require('path');
 require('dotenv').config();
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' })); // Increased limit for base64 images
 app.use(express.static('public')); // Serve your static files
 
-// Configure OpenAI with v4 syntax
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+// Configure Google Gemini AI
+if (!process.env.GEMINI_API_KEY) {
+  console.error('ERROR: GEMINI_API_KEY not found in environment variables');
+  console.error('Please add GEMINI_API_KEY to your .env file');
+  console.error('Get your API key from: https://makersuite.google.com/app/apikey');
+  process.exit(1);
+}
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 // Simplified runes data for reference
 const runesData = [
@@ -75,80 +80,110 @@ const runeDescriptions = {
 app.post('/api/chat', async (req, res) => {
   try {
     const { message } = req.body;
-    
-    const completion = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo",
-      messages: [
-        {role: "system", content: "You are a knowledgeable expert on Elder Futhark runes. Provide accurate, concise information about their history, meanings, and usage."},
-        {role: "user", content: message}
-      ],
-    });
-    
-    res.json({ response: completion.choices[0].message.content });
+
+    // Validate input
+    if (!message || message.trim().length === 0) {
+      return res.status(400).json({ error: 'Message is required' });
+    }
+
+    if (message.length > 1000) {
+      return res.status(400).json({ error: 'Message too long (max 1000 characters)' });
+    }
+
+    // Use Gemini 2.0 Flash for chat
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+
+    const prompt = `You are a knowledgeable expert on Elder Futhark runes. Provide accurate, concise information about their history, meanings, and usage.
+
+User question: ${message}`;
+
+    const result = await model.generateContent(prompt);
+    const response = await result.response;
+    const text = response.text();
+
+    res.json({ response: text });
   } catch (error) {
-    console.error('Error with OpenAI API:', error);
-    res.status(500).json({ error: 'Failed to get response from AI' });
+    console.error('Error with Gemini API:', error);
+    res.status(500).json({
+      error: 'Failed to get response from AI',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
   }
 });
 
 app.post('/api/evaluate-drawing', async (req, res) => {
   try {
     const { imageData, runeName } = req.body;
-    
+
+    // Validate input
+    if (!imageData || !runeName) {
+      return res.status(400).json({ error: 'Image data and rune name are required' });
+    }
+
     // Find the correct rune symbol
     const runeInfo = runesData.find(rune => rune.name.toLowerCase() === runeName.toLowerCase());
     const runeSymbol = runeInfo ? runeInfo.symbol : '?';
-    
-    // Create the image URL for the reference rune from GitHub
-    const runeImageUrl = `https://raw.githubusercontent.com/AnjaBuckley/elder-futhark-runes-app/main/public/images/runes/${runeName.toLowerCase()}.png`;
-    
-    // Convert base64 data URL to a buffer if needed
+
+    // Convert base64 data URL to the format Gemini expects
     const base64Data = imageData.replace(/^data:image\/\w+;base64,/, '');
-    
-    const response = await openai.chat.completions.create({
-      model: "gpt-4o",
-      messages: [
-        {
-          role: "system", 
-          content: `You are an encouraging teacher of Elder Futhark runes. Your task is to evaluate if a drawn image resembles the reference image of the specified rune.
-                   Be lenient in your evaluation - consider it a match if the basic shape is recognizable, even with imperfections.
-                   The correct symbol for the rune "${runeName}" is "${runeSymbol}".
-                   Provide a score from 0-10 where:
-                   - 4-10: The drawing is recognizable as the rune (consider this a success)
-                   - 0-3: The drawing is not recognizable (consider this needing improvement)
-                   Always start with positive feedback before suggesting improvements.
-                   Always include the correct rune symbol (${runeSymbol}) in your response and explain its key features.`
-        },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: `Does this drawing resemble the Elder Futhark rune "${runeName}" (${runeSymbol})? Compare it with the reference image. Be encouraging and focus on similarities rather than minor differences. Start your response with either 'Yes, this drawing matches' or 'Not quite, but you're making progress' followed by your detailed feedback. Always include the correct rune symbol (${runeSymbol}) and describe its key features.` },
-            { type: "image_url", image_url: { url: `data:image/png;base64,${base64Data}` } },
-            { type: "text", text: "Here is the correct reference image of the rune:" },
-            { type: "image_url", image_url: { url: runeImageUrl } }
-          ]
-        }
-      ],
-      max_tokens: 300
-    });
-    
-    const feedback = response.choices[0].message.content;
-    
-    // More lenient success determination
-    const success = feedback.toLowerCase().startsWith("yes, this drawing matches") || 
+
+    // Use Gemini 2.0 Flash with vision capabilities
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+
+    // Prepare the image part for Gemini
+    const imagePart = {
+      inlineData: {
+        data: base64Data,
+        mimeType: "image/png"
+      }
+    };
+
+    // Create a comprehensive prompt
+    const prompt = `You are an encouraging teacher of Elder Futhark runes. Analyze this hand-drawn image and determine if it resembles the Elder Futhark rune "${runeName}" (${runeSymbol}).
+
+Be LENIENT in your evaluation - consider it a match if the basic shape is recognizable, even with imperfections. Students are learning!
+
+The rune "${runeName}" (${runeSymbol}) ${runeDescriptions[runeName.toLowerCase()] || 'has its unique shape'}.
+
+Provide a score from 0-10 where:
+- 4-10: The drawing is recognizable as the rune (SUCCESS - this is what we want to see!)
+- 0-3: The drawing is not recognizable enough yet (needs improvement)
+
+Instructions:
+1. Start your response with EITHER "Yes, this drawing matches" OR "Not quite, but you're making progress"
+2. Give encouraging, specific feedback
+3. Mention the score (X/10)
+4. Always include the correct rune symbol (${runeSymbol}) in your response
+5. Describe the key features of the rune
+6. If not a match, give 1-2 specific suggestions for improvement
+
+Remember: Focus on what they got RIGHT first, then gently suggest improvements!`;
+
+    const result = await model.generateContent([prompt, imagePart]);
+    const response = await result.response;
+    const feedback = response.text();
+
+    // Lenient success determination - look for positive indicators
+    const success = feedback.toLowerCase().startsWith("yes, this drawing matches") ||
+                   feedback.toLowerCase().includes("yes, this matches") ||
                    feedback.toLowerCase().includes("good job") ||
                    feedback.toLowerCase().includes("well done") ||
                    feedback.toLowerCase().includes("excellent") ||
-                   (feedback.toLowerCase().includes("score") && 
-                    /score.*?([4-9]|10)\/10/.test(feedback.toLowerCase()));
-    
-    res.json({ 
-      success, 
-      message: feedback 
+                   feedback.toLowerCase().includes("great job") ||
+                   (feedback.toLowerCase().includes("score") &&
+                    /([4-9]|10)\s*\/\s*10/.test(feedback.toLowerCase()));
+
+    res.json({
+      success,
+      message: feedback
     });
   } catch (error) {
     console.error('Error with drawing evaluation:', error);
-    res.status(500).json({ error: 'Failed to evaluate drawing' });
+    console.error('Error details:', error.message);
+    res.status(500).json({
+      error: 'Failed to evaluate drawing',
+      details: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
   }
 });
 
